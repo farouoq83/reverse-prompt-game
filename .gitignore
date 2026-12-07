@@ -1,0 +1,12 @@
+# Environment & secrets
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# Runtime artifacts
+data/generated/*
+data/api_log.jsonl

@@ -1,0 +1,12 @@
+[
+  {"id": 1,  "tier": 1, "prompt": "a yellow rubber duck",                              "seed": 1101, "hint_word": "duck"},
+  {"id": 2,  "tier": 1, "prompt": "a red apple on wood",                               "seed": 1102, "hint_word": "apple"},
+  {"id": 3,  "tier": 1, "prompt": "a lone green tree",                                 "seed": 1103, "hint_word": "tree"},
+  {"id": 4,  "tier": 2, "prompt": "watercolor painting of a lighthouse in thick fog",  "seed": 2104, "hint_word": "lighthouse"},
+  {"id": 5,  "tier": 2, "prompt": "neon lit city street at night, cinematic wide shot","seed": 2105, "hint_word": "neon"},
+  {"id": 6,  "tier": 2, "prompt": "macro photo of a dewy spider web at sunrise",       "seed": 2106, "hint_word": "web"},
+  {"id": 7,  "tier": 2, "prompt": "oil painting of an orange fox in a snowy forest",   "seed": 2107, "hint_word": "fox"},
+  {"id": 8,  "tier": 3, "prompt": "a clock melting over a staircase made of piano keys","seed": 3108, "hint_word": "clock"},
+  {"id": 9,  "tier": 3, "prompt": "a whale swimming through a galaxy of paper lanterns","seed": 3109, "hint_word": "whale"},
+  {"id": 10, "tier": 3, "prompt": "a library where the books grow like tree branches", "seed": 3110, "hint_word": "library"}
+]
