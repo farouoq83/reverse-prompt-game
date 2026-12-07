@@ -13,7 +13,20 @@ let solved = new Set();
 try { solved = new Set(JSON.parse(localStorage.getItem("rp_solved") || "[]")); } catch {}
 const saveSolved = () => { try { localStorage.setItem("rp_solved", JSON.stringify([...solved])); } catch {} };
 
-const S = { level: null, info: null, levels: [], busy: false, grid: null, heatOn: false, history: [] };
+const S = {
+  level: null, info: null, levels: [], busy: false, pending: false,
+  grid: null, heatOn: false, heatDrawn: false, history: [],
+};
+const prefetched = new Set();
+let heatCtx = null, heatImgData = null, heatBuf32 = null;
+
+function prefetchTarget(id) {
+  if (!id || id < 1 || id > S.levels.length || prefetched.has(id)) return;
+  prefetched.add(id);
+  const im = new Image();
+  im.decoding = "async";
+  im.src = `/assets/targets/level_${String(id).padStart(2, "0")}.jpg`;
+}
 
 async function api(path, opts = {}) {
   const res = await fetch(path, {
@@ -25,24 +38,43 @@ async function api(path, opts = {}) {
   return data;
 }
 
+// ---------------------------------------------------------------- warmup pill
+async function pollHealth() {
+  const pill = $("gpu-status");
+  try {
+    const h = await api("/api/health");
+    if (h.ready === false) {
+      pill.hidden = false;
+      setTimeout(pollHealth, 1200);
+    } else {
+      pill.hidden = true;
+    }
+  } catch {
+    pill.hidden = true;
+  }
+}
+
 // ---------------------------------------------------------------- menu
 async function showMenu() {
   $("game").hidden = true; $("bar").hidden = true; $("menu").hidden = false;
   $("level-label").textContent = "—";
   try { S.levels = await api("/api/levels"); } catch (e) { $("level-grid").textContent = e.message; return; }
   const grid = $("level-grid"); grid.innerHTML = "";
+  const frag = document.createDocumentFragment();
   for (const lv of S.levels) {
     const b = document.createElement("button");
     b.className = "level-btn" + (lv.passed || solved.has(lv.level_id) ? " done" : "");
     b.innerHTML = `${lv.level_id}<small>TIER ${lv.tier}</small>`;
     b.onclick = () => openLevel(lv.level_id);
-    grid.appendChild(b);
+    b.onmouseenter = () => prefetchTarget(lv.level_id);
+    frag.appendChild(b);
   }
+  grid.appendChild(frag);
 }
 
 // ---------------------------------------------------------------- level
 async function openLevel(id) {
-  S.level = id; S.history = []; S.grid = null; S.heatOn = false;
+  S.level = id; S.history = []; S.grid = null; S.heatOn = false; S.heatDrawn = false;
   S.info = await api(`/api/levels/${id}`);
   if (S.info.passed || S.info.attempts_used >= S.info.max_attempts) {
     S.info = await api(`/api/levels/${id}/reset`, { method: "POST" }); // replaying a finished level
@@ -59,6 +91,7 @@ async function openLevel(id) {
   if (S.info.hint_used) showHint();
   S.pending = false; setBusy(false);
   $("prompt").value = ""; $("prompt").focus();
+  prefetchTarget(id + 1);
 }
 
 function setBusy(b) {
@@ -75,11 +108,13 @@ function setScore(v) {
 
 function renderPips(won = false) {
   const el = $("pips"); el.innerHTML = "";
+  const frag = document.createDocumentFragment();
   for (let i = 0; i < S.info.max_attempts; i++) {
     const p = document.createElement("i");
     if (i < S.info.attempts_used) p.className = won && i === S.info.attempts_used - 1 ? "win" : "used";
-    el.appendChild(p);
+    frag.appendChild(p);
   }
+  el.appendChild(frag);
 }
 
 async function showHint() {
@@ -91,6 +126,14 @@ async function showHint() {
 
 // ---------------------------------------------------------------- guessing
 const square = (s) => (s >= THRESHOLD ? "🟩" : s >= 60 ? "🟨" : "🟥");
+
+function formatLatency(r, rttMs) {
+  if (r.cached) return `⚡ cached (${Math.round(rttMs)}ms)`;
+  if (typeof r.gen_ms === "number" && typeof r.score_ms === "number") {
+    return `${(rttMs / 1000).toFixed(2)}s (gen ${r.gen_ms}ms · score ${r.score_ms}ms)`;
+  }
+  return `${(rttMs / 1000).toFixed(1)}s round trip`;
+}
 
 async function submitGuess(ev) {
   ev.preventDefault();
@@ -104,12 +147,19 @@ async function submitGuess(ev) {
     const r = await api("/api/guess", { method: "POST", body: JSON.stringify({ level_id: S.level, prompt }) });
     S.info.attempts_used = r.attempts_used;
     const g = $("img-guess");
-    await new Promise((res) => { g.onload = g.onerror = res; g.src = r.generated_image_url; });
+    const src = r.generated_image_data_url || r.generated_image_url;
+    if (r.generated_image_data_url) {
+      g.src = src;
+      if (g.decode) { await g.decode().catch(() => {}); }
+    } else {
+      await new Promise((res) => { g.onload = g.onerror = res; g.src = src; });
+    }
     g.hidden = false; $("placeholder").hidden = true;
-    S.grid = r.heatmap_grid; drawHeat();
+    S.grid = r.heatmap_grid; S.heatDrawn = false;
+    if (S.heatOn) drawHeat();
     $("btn-heat").disabled = !S.grid || !S.grid.length;
     setScore(r.similarity_score);
-    $("latency").textContent = `${((performance.now() - t0) / 1000).toFixed(1)}s round trip`;
+    $("latency").textContent = formatLatency(r, performance.now() - t0);
     renderPips(r.passed);
     addHistory(prompt, r.similarity_score);
     $("prompt").value = "";
@@ -144,22 +194,33 @@ function finish(won, r) {
 function drawHeat() {
   const c = $("heat");
   if (!S.grid || !S.grid.length) { c.hidden = true; return; }
-  const n = S.grid.length, ctx = c.getContext("2d");
-  c.width = c.height = n;
-  const img = ctx.createImageData(n, n);
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    const v = S.grid[y][x] / 100, i = (y * n + x) * 4;
-    img.data[i] = 255; img.data[i + 1] = Math.round(90 * (1 - v)); img.data[i + 2] = 40;
-    img.data[i + 3] = Math.round(Math.min(1, v * 1.6) * 210);
+  const n = S.grid.length;
+  if (!heatCtx || c.width !== n) {
+    c.width = c.height = n;
+    heatCtx = c.getContext("2d");
+    heatImgData = heatCtx.createImageData(n, n);
+    heatBuf32 = new Uint32Array(heatImgData.data.buffer);
   }
-  ctx.putImageData(img, 0, 0);
+  // Write 32-bit ABGR pixels directly (little-endian) for ~4x faster canvas fill
+  for (let y = 0, idx = 0; y < n; y++) {
+    const row = S.grid[y];
+    for (let x = 0; x < n; x++, idx++) {
+      const v = row[x] * 0.01;
+      const g = (90 * (1 - v) + 0.5) | 0;
+      const a = (Math.min(1, v * 1.6) * 210 + 0.5) | 0;
+      heatBuf32[idx] = (a << 24) | (40 << 16) | (g << 8) | 255;
+    }
+  }
+  heatCtx.putImageData(heatImgData, 0, 0);
+  S.heatDrawn = true;
   c.hidden = !S.heatOn;
 }
 
 $("btn-heat").onclick = () => {
   S.heatOn = !S.heatOn;
   $("btn-heat").setAttribute("aria-pressed", String(S.heatOn));
-  $("heat").hidden = !S.heatOn;
+  if (S.heatOn && !S.heatDrawn) drawHeat();
+  else $("heat").hidden = !S.heatOn;
 };
 
 // ---------------------------------------------------------------- wiring
@@ -173,4 +234,5 @@ $("end-retry").onclick = async () => {
   openLevel(S.level);
 };
 
+pollHealth();
 showMenu();

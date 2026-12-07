@@ -38,11 +38,15 @@ JEVERATION_WEIGHTS = os.getenv("JEVERATION_WEIGHTS", "")
 JEVERATION_DECODER = os.getenv("JEVERATION_DECODER", "")
 JEVERATION_SOURCE_DECODER = os.getenv("JEVERATION_SOURCE_DECODER", "")  # optional for text-to-image
 JEVERATION_LOW_VRAM = os.getenv("JEVERATION_LOW_VRAM", "true").lower() in ("1", "true", "yes")
-JEVERATION_STEPS = int(os.getenv("JEVERATION_STEPS", "2"))
+JEVERATION_STEPS = int(os.getenv("JEVERATION_STEPS", "1"))
 JEVERATION_CFG_SCALE = float(os.getenv("JEVERATION_CFG_SCALE", "1.5"))
 JEVERATION_TEMPERATURE = float(os.getenv("JEVERATION_TEMPERATURE", "0.85"))
 JEVERATION_TOP_P = float(os.getenv("JEVERATION_TOP_P", "0.92"))
 JEVERATION_ENHANCE = os.getenv("JEVERATION_ENHANCE", "true").lower() in ("1", "true", "yes")
+CLIP_DEVICE = os.getenv("CLIP_DEVICE", "auto").lower()  # auto | cuda | cpu
+PRELOAD_MODELS = os.getenv("PRELOAD_MODELS", "false").lower() in ("1", "true", "yes")
+GUESS_CACHE_MAX = int(os.getenv("GUESS_CACHE_MAX", "256"))
+JPEG_QUALITY = int(os.getenv("JPEG_QUALITY", "88"))
 
 FAL_KEY = os.getenv("FAL_KEY", "")
 FAL_ENDPOINT = os.getenv("FAL_ENDPOINT", "https://fal.run/fal-ai/flux/schnell")
